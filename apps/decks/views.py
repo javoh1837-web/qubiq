@@ -1,10 +1,31 @@
-from flask import Blueprint, abort, flash, redirect, render_template, url_for
+from flask import (Blueprint, abort, flash, redirect, render_template, request,
+                   url_for)
 from flask_login import current_user, login_required
 
 from core.extensions import db
 
 from .forms import CardForm, DeckForm
 from .models import Card, Deck
+
+...
+from .models import Card, CardProgress, Deck, utcnow
+
+GRADES = {"again": 1, "hard": 3, "good": 4, "easy": 5}
+
+
+def _due_cards_stmt(deck, user):
+    """Cards never studied, or whose due date has passed, for this user."""
+    return (
+        db.select(Card)
+        .outerjoin(
+            CardProgress,
+            db.and_(CardProgress.card_id == Card.id, CardProgress.user_id == user.id),
+        )
+        .where(Card.deck_id == deck.id)
+        .where(db.or_(CardProgress.id.is_(None), CardProgress.due_at <= utcnow()))
+        .order_by(CardProgress.id.is_(None).desc(), CardProgress.due_at, Card.position)
+    )
+
 
 bp = Blueprint("decks", __name__, url_prefix="/decks", template_folder="templates")
 
@@ -128,3 +149,45 @@ def card_delete(deck_id, card_id):
     db.session.commit()
     flash("Card deleted.", "success")
     return redirect(url_for("decks.detail", deck_id=deck.id))
+
+
+@bp.get("/<int:deck_id>/study")
+@login_required
+def study(deck_id):
+    deck = _get_deck(deck_id)
+    stmt = _due_cards_stmt(deck, current_user)
+    card = db.session.scalars(stmt.limit(1)).first()
+    due_count = db.session.scalar(
+        db.select(db.func.count()).select_from(stmt.subquery())
+    )
+    return render_template(
+        "decks/study.html", deck=deck, card=card, due_count=due_count
+    )
+
+
+@bp.post("/<int:deck_id>/cards/<int:card_id>/review")
+@login_required
+def card_review(deck_id, card_id):
+    deck, card = _get_card(deck_id, card_id)
+    grade = request.form.get("grade")
+    if grade not in GRADES:
+        abort(400)
+
+    progress = db.session.execute(
+        db.select(CardProgress).filter_by(user_id=current_user.id, card_id=card.id)
+    ).scalar_one_or_none()
+    if progress is None:
+        # Set defaults explicitly: column defaults only apply at flush,
+        # but review() reads these values before that.
+        progress = CardProgress(
+            user_id=current_user.id,
+            card_id=card.id,
+            ease=2.5,
+            interval_days=0,
+            reps=0,
+            due_at=utcnow(),
+        )
+        db.session.add(progress)
+    progress.review(GRADES[grade])
+    db.session.commit()
+    return redirect(url_for("decks.study", deck_id=deck.id))
