@@ -1,3 +1,5 @@
+from urllib.parse import urlparse
+
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 
@@ -11,15 +13,17 @@ bp = Blueprint(
 
 
 def _safe_next(target):
-    """Only follow relative redirects (prevents open-redirect attacks)."""
-    if (
-        target
-        and target.startswith("/")
-        and not target.startswith("//")
-        and "\\" not in target
-    ):
-        return target
-    return "/"
+    """Only follow same-site relative paths (prevents open-redirect attacks)."""
+    if not target or not target.startswith("/") or target.startswith("//"):
+        return "/"
+    # Browsers strip tabs/newlines and treat backslashes as slashes,
+    # so reject them and any control characters outright.
+    if "\\" in target or any(ord(c) < 32 or ord(c) == 127 for c in target):
+        return "/"
+    parts = urlparse(target)
+    if parts.scheme or parts.netloc:
+        return "/"
+    return target
 
 
 def _find_user(email):
