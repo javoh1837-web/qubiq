@@ -11,13 +11,16 @@
   <header class="topbar">
     <a class="brand" href="/">qubiq</a>
     <nav>
-      {% if current_user is defined %}
-        {% if current_user.is_authenticated %}
-          <a href="{{ url_for('accounts.profile') }}">{{ current_user.email }}</a>
-        {% else %}
-          <a href="{{ url_for('accounts.login') }}">Log in</a>
-          <a href="{{ url_for('accounts.register') }}">Register</a>
-        {% endif %}
+      {% if current_user is defined and current_user.is_authenticated %}
+        <a href="{{ url_for('decks.index') }}">Decks</a>
+        <a href="{{ url_for('accounts.profile') }}">{{ current_user.email }}</a>
+        <form method="post" action="{{ url_for('accounts.logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit">Log out</button>
+        </form>
+      {% else %}
+        <a href="{{ url_for('accounts.login') }}">Log in</a>
+        <a href="{{ url_for('accounts.register') }}" class="btn btn-primary">Register</a>
       {% endif %}
       {% block nav %}{% endblock %}
     </nav>

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Study · {{ deck.title }}{% endblock %}
+
+{% block content %}
+<div class="row" style="margin-bottom:1rem">
+  <h1 style="margin:0">{{ deck.title }}</h1>
+  {% if card %}<span class="muted">{{ due_count }} due</span>{% endif %}
+</div>
+
+{% if card %}
+  <section class="card flashcard">{{ card.front }}</section>
+  <details class="card">
+    <summary class="btn" style="list-style:none;text-align:center">Show answer</summary>
+    <div class="flashcard answer">{{ card.back }}</div>
+    <form method="post" class="grades"
+          action="{{ url_for('decks.card_review', deck_id=deck.id, card_id=card.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button name="grade" value="again">Again</button>
+      <button name="grade" value="hard">Hard</button>
+      <button name="grade" value="good" class="btn-primary">Good</button>
+      <button name="grade" value="easy">Easy</button>
+    </form>
+  </details>
+{% else %}
+  <section class="card empty">
+    <h2>All caught up 🎉</h2>
+    <p class="muted">Nothing due in this deck right now.</p>
+  </section>
+{% endif %}
+
+<p class="muted"><a href="{{ url_for('decks.detail', deck_id=deck.id) }}">← Back to deck</a></p>
+{% endblock %}

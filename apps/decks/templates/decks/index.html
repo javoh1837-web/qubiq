@@ -2,20 +2,24 @@
 {% block title %}Decks{% endblock %}
 
 {% block content %}
-<section class="card">
-  <h1>My decks</h1>
-  <p><a href="{{ url_for('decks.new') }}">+ New deck</a></p>
-  {% if decks %}
-    <ul>
-      {% for deck in decks %}
-        <li>
-          <a href="{{ url_for('decks.detail', deck_id=deck.id) }}">{{ deck.title }}</a>
-          <span class="muted">· {{ deck.cards|length }} cards</span>
-        </li>
-      {% endfor %}
-    </ul>
-  {% else %}
-    <p class="muted">No decks yet.</p>
-  {% endif %}
-</section>
+<div class="row" style="margin-bottom:1rem">
+  <h1 style="margin:0">My decks</h1>
+  <a class="btn btn-primary" href="{{ url_for('decks.new') }}">+ New deck</a>
+</div>
+
+{% if decks %}
+  <div class="grid">
+    {% for deck in decks %}
+      <a class="deck-tile" href="{{ url_for('decks.detail', deck_id=deck.id) }}">
+        <strong>{{ deck.title }}</strong>
+        <span class="muted">{{ deck.cards|length }} card{{ '' if deck.cards|length == 1 else 's' }}</span>
+      </a>
+    {% endfor %}
+  </div>
+{% else %}
+  <section class="card empty">
+    <p>No decks yet. Create your first one to start studying.</p>
+    <a class="btn btn-primary" href="{{ url_for('decks.new') }}">Create a deck</a>
+  </section>
+{% endif %}
 {% endblock %}
