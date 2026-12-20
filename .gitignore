@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Added by flaskforge
+*.py[cod]
+.venv/
+*.db
+*.sqlite3
+.idea/
+.vscode/

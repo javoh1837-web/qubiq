@@ -1,0 +1,14 @@
+{
+  "flaskforge": "0.1.4",
+  "project": "qubiq",
+  "extensions": [
+    "sqlalchemy",
+    "migrate",
+    "login",
+    "wtf"
+  ],
+  "apps": [
+    "apps.main",
+    "apps.accounts"
+  ]
+}
