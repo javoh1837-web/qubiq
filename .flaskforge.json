@@ -9,6 +9,7 @@
   ],
   "apps": [
     "apps.main",
-    "apps.accounts"
+    "apps.accounts",
+    "apps.decks"
   ]
 }
