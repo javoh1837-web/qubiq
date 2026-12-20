@@ -20,6 +20,7 @@
   <div class="row">
     <h2 style="margin:0">Cards ({{ deck.cards|length }})</h2>
     <a class="btn" href="{{ url_for('decks.card_new', deck_id=deck.id) }}">+ Add card</a>
+    <a class="btn" href="{{ url_for('decks.card_import', deck_id=deck.id) }}">Import JSON</a>
   </div>
   {% for card in deck.cards %}
     <div class="card-item row">

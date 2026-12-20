@@ -1,10 +1,21 @@
 from flask_wtf import FlaskForm
+from flask_wtf.file import FileAllowed, FileField, FileRequired
 from wtforms import BooleanField, StringField, TextAreaField
 from wtforms.validators import DataRequired, Length, Optional
 
 
 def _strip(value):
     return value.strip() if isinstance(value, str) else value
+
+
+class ImportForm(FlaskForm):
+    file = FileField(
+        "JSON file",
+        validators=[
+            FileRequired(),
+            FileAllowed(["json"], "Please upload a .json file."),
+        ],
+    )
 
 
 class DeckForm(FlaskForm):

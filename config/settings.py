@@ -17,6 +17,8 @@ class BaseConfig:
     DEBUG = False
     TESTING = False
 
+    MAX_CONTENT_LENGTH = 1024 * 1024
+
     # Blueprint packages under apps/. `manage.py startapp <name>` appends here.
     INSTALLED_APPS = [
         "apps.main",
@@ -46,6 +48,10 @@ class TestingConfig(BaseConfig):
 
 class ProductionConfig(BaseConfig):
     DEBUG = False
+    SESSION_COOKIE_SECURE = True
+    SESSION_COOKIE_SAMESITE = "Lax"
+    REMEMBER_COOKIE_SECURE = True
+    REMEMBER_COOKIE_HTTPONLY = True
     # forge:prod-settings
 
 

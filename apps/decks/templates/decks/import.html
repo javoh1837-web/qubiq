@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Import cards{% endblock %}
+
+{% block content %}
+<section class="card">
+  <h1>Import cards</h1>
+  <p class="muted">Into deck: {{ deck.title }}</p>
+  <form method="post" enctype="multipart/form-data" class="stack">
+    {{ form.hidden_tag() }}
+    {{ form.file(accept=".json,application/json") }}
+    {% for e in form.file.errors %}<p class="field-error">{{ e }}</p>{% endfor %}
+    <button type="submit">Import</button>
+  </form>
+
+  <h2 style="margin-top:1.5rem">File format</h2>
+  <pre class="card" style="overflow:auto">[
+  {"front": "hola", "back": "hello"},
+  {"front": "adiós", "back": "goodbye"}
+]</pre>
+  <p class="muted">Up to 1000 cards, 2000 characters per side. A <code>{"cards": [...]}</code> wrapper also works.</p>
+  <p class="muted"><a href="{{ url_for('decks.detail', deck_id=deck.id) }}">Cancel</a></p>
+</section>
+{% endblock %}

@@ -1,3 +1,5 @@
+import io
+import json
 import re
 
 import pytest
@@ -167,3 +169,110 @@ def test_progress_is_per_user(alice, bob):
     card_id = _make_card(alice, deck_id)
     alice.post(f"/decks/{deck_id}/cards/{card_id}/review", data={"grade": "easy"})
     assert bob.get(f"/decks/{deck_id}/study").status_code == 404
+
+
+def _upload(c, deck_id, payload, name="cards.json"):
+    raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+    return c.post(
+        f"/decks/{deck_id}/import",
+        data={"file": (io.BytesIO(raw), name)},
+        content_type="multipart/form-data",
+    )
+
+
+def _card_count(c, deck_id):
+    html = c.get(f"/decks/{deck_id}").get_data(as_text=True)
+    return int(re.search(r"Cards \((\d+)\)", html).group(1))
+
+
+def test_import_requires_login(client):
+    assert client.get("/decks/1/import").status_code == 302
+
+
+def test_import_list_format(alice):
+    deck_id = _make_deck(alice)
+    r = _upload(
+        alice, deck_id, [{"front": "a", "back": "1"}, {"front": "b", "back": "2"}]
+    )
+    assert r.status_code == 302
+    assert _card_count(alice, deck_id) == 2
+
+
+def test_import_wrapped_format_and_appends(alice):
+    deck_id = _make_deck(alice)
+    _make_card(alice, deck_id)
+    r = _upload(alice, deck_id, {"cards": [{"front": "x", "back": "y"}]})
+    assert r.status_code == 302
+    assert _card_count(alice, deck_id) == 2
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"not json at all",
+        b"\xff\xfe\x00bad utf8",
+        b"[]",
+        b"{}",
+        b'"just a string"',
+        b'[{"front": "only front"}]',
+        b'[{"front": "a", "back": 5}]',
+        b'[{"front": "  ", "back": "b"}]',
+        b'["not an object"]',
+        b'[{"front": "a", "back": "b"}, {"front": "c"}]',  # good card + bad card
+        b"[" * 100000,  # deep nesting
+    ],
+)
+def test_import_rejects_bad_files(alice, payload):
+    deck_id = _make_deck(alice)
+    r = _upload(alice, deck_id, payload)
+    assert r.status_code == 200  # form re-rendered with an error
+    assert _card_count(alice, deck_id) == 0  # all-or-nothing
+
+
+def test_import_rejects_too_many_cards(alice):
+    deck_id = _make_deck(alice)
+    cards = [{"front": f"q{i}", "back": "a"} for i in range(1001)]
+    assert _upload(alice, deck_id, cards).status_code == 200
+    assert _card_count(alice, deck_id) == 0
+
+
+def test_import_rejects_oversized_file(alice):
+    deck_id = _make_deck(alice)
+    big = b"[" + b" " * (600 * 1024) + b"]"
+    assert _upload(alice, deck_id, big).status_code == 200
+    assert _card_count(alice, deck_id) == 0
+
+
+def test_import_rejects_wrong_extension(alice):
+    deck_id = _make_deck(alice)
+    r = _upload(alice, deck_id, [{"front": "a", "back": "b"}], name="cards.txt")
+    assert r.status_code == 200
+    assert _card_count(alice, deck_id) == 0
+
+
+def test_import_escapes_html(alice):
+    deck_id = _make_deck(alice)
+    _upload(alice, deck_id, [{"front": "<script>alert(1)</script>", "back": "b"}])
+    page = alice.get(f"/decks/{deck_id}").data
+    assert b"<script>alert(1)</script>" not in page
+
+
+def test_other_user_cannot_import(alice, bob):
+    deck_id = _make_deck(alice)
+    assert bob.get(f"/decks/{deck_id}/import").status_code == 404
+    assert _upload(bob, deck_id, [{"front": "a", "back": "b"}]).status_code == 404
+    assert _card_count(alice, deck_id) == 0
+
+
+def test_request_over_global_cap_is_rejected(alice):
+    deck_id = _make_deck(alice)
+    huge = b"[" + b" " * (2 * 1024 * 1024) + b"]"
+    assert _upload(alice, deck_id, huge).status_code == 413
+
+
+def test_csrf_is_enforced(app, client):
+    app.config["WTF_CSRF_ENABLED"] = True
+    r = client.post(
+        "/accounts/login", data={"email": "a@b.co", "password": "whatever1"}
+    )
+    assert r.status_code == 400

@@ -1,14 +1,52 @@
+import json
+
 from flask import (Blueprint, abort, flash, redirect, render_template, request,
                    url_for)
 from flask_login import current_user, login_required
 
 from core.extensions import db
 
-from .forms import CardForm, DeckForm
-from .models import Card, Deck
-
-...
+from .forms import CardForm, DeckForm, ImportForm
 from .models import Card, CardProgress, Deck, utcnow
+
+MAX_IMPORT_BYTES = 512 * 1024
+MAX_IMPORT_CARDS = 1000
+MAX_FIELD_LEN = 2000
+
+
+def _parse_cards(raw: bytes):
+    """Validate an uploaded JSON file; return [(front, back), ...] or raise ValueError."""
+    if len(raw) > MAX_IMPORT_BYTES:
+        raise ValueError("File is too large (max 512 KB).")
+    try:
+        data = json.loads(raw.decode("utf-8-sig"))
+    except (ValueError, RecursionError):  # bad UTF-8, bad JSON, absurd nesting
+        raise ValueError("That file isn't valid UTF-8 JSON.") from None
+
+    if isinstance(data, dict):
+        data = data.get("cards")
+    if not isinstance(data, list) or not data:
+        raise ValueError('Expected a non-empty list of cards, or {"cards": [...]}.')
+    if len(data) > MAX_IMPORT_CARDS:
+        raise ValueError(f"Too many cards (max {MAX_IMPORT_CARDS} per import).")
+
+    cards = []
+    for i, item in enumerate(data, 1):
+        if not isinstance(item, dict):
+            raise ValueError(f"Card {i}: must be an object with 'front' and 'back'.")
+        front, back = item.get("front"), item.get("back")
+        if not isinstance(front, str) or not isinstance(back, str):
+            raise ValueError(f"Card {i}: 'front' and 'back' must both be text.")
+        front, back = front.strip(), back.strip()
+        if not front or not back:
+            raise ValueError(f"Card {i}: 'front' and 'back' can't be empty.")
+        if len(front) > MAX_FIELD_LEN or len(back) > MAX_FIELD_LEN:
+            raise ValueError(
+                f"Card {i}: text is longer than {MAX_FIELD_LEN} characters."
+            )
+        cards.append((front, back))
+    return cards
+
 
 GRADES = {"again": 1, "hard": 3, "good": 4, "easy": 5}
 
@@ -191,3 +229,34 @@ def card_review(deck_id, card_id):
     progress.review(GRADES[grade])
     db.session.commit()
     return redirect(url_for("decks.study", deck_id=deck.id))
+
+
+@bp.route("/<int:deck_id>/import", methods=["GET", "POST"])
+@login_required
+def card_import(deck_id):
+    deck = _get_deck(deck_id)
+    form = ImportForm()
+    if form.validate_on_submit():
+        raw = form.file.data.stream.read(MAX_IMPORT_BYTES + 1)
+        try:
+            cards = _parse_cards(raw)
+        except ValueError as exc:
+            flash(str(exc), "error")
+        else:
+            last = (
+                db.session.scalar(
+                    db.select(db.func.max(Card.position)).where(Card.deck_id == deck.id)
+                )
+                or 0
+            )
+            db.session.add_all(
+                Card(deck_id=deck.id, front=front, back=back, position=last + i)
+                for i, (front, back) in enumerate(cards, 1)
+            )
+            db.session.commit()
+            flash(
+                f"Imported {len(cards)} card{'s' if len(cards) != 1 else ''}.",
+                "success",
+            )
+            return redirect(url_for("decks.detail", deck_id=deck.id))
+    return render_template("decks/import.html", form=form, deck=deck)
