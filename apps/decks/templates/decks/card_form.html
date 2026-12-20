@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+
+{% block content %}
+<section class="card">
+  <h1>{{ heading }}</h1>
+  <p class="muted">Deck: {{ deck.title }}</p>
+  <form method="post" class="stack">
+    {{ form.hidden_tag() }}
+    {{ form.front(placeholder="Front (question)", rows=3, autofocus=True) }}
+    {% for e in form.front.errors %}<p class="muted">{{ e }}</p>{% endfor %}
+    {{ form.back(placeholder="Back (answer)", rows=3) }}
+    {% for e in form.back.errors %}<p class="muted">{{ e }}</p>{% endfor %}
+    <button type="submit">Save</button>
+  </form>
+  <p class="muted"><a href="{{ url_for('decks.detail', deck_id=deck.id) }}">Cancel</a></p>
+</section>
+{% endblock %}

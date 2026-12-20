@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ deck.title }}{% endblock %}
+
+{% block content %}
+<section class="card">
+  <h1>{{ deck.title }}</h1>
+  {% if deck.description %}<p>{{ deck.description }}</p>{% endif %}
+  <p>
+    <a href="{{ url_for('decks.edit', deck_id=deck.id) }}">Edit</a> ·
+    <form method="post" action="{{ url_for('decks.delete', deck_id=deck.id) }}"
+          style="display:inline" onsubmit="return confirm('Delete this deck and all its cards?')">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit">Delete deck</button>
+    </form>
+  </p>
+</section>
+
+<section class="card">
+  <h2>Cards ({{ deck.cards|length }})</h2>
+  <p><a href="{{ url_for('decks.card_new', deck_id=deck.id) }}">+ Add card</a></p>
+  {% for card in deck.cards %}
+    <div class="stack">
+      <strong>{{ card.front }}</strong>
+      <span>{{ card.back }}</span>
+      <span>
+        <a href="{{ url_for('decks.card_edit', deck_id=deck.id, card_id=card.id) }}">Edit</a>
+        <form method="post" action="{{ url_for('decks.card_delete', deck_id=deck.id, card_id=card.id) }}"
+              style="display:inline" onsubmit="return confirm('Delete this card?')">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit">Delete</button>
+        </form>
+      </span>
+    </div>
+    <hr>
+  {% else %}
+    <p class="muted">No cards yet.</p>
+  {% endfor %}
+</section>
+{% endblock %}

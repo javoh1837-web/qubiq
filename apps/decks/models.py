@@ -36,6 +36,7 @@ class Card(TimestampMixin, db.Model):
     position = db.Column(db.Integer, default=0, nullable=False)
 
     deck = db.relationship("Deck", back_populates="cards")
+    progress = db.relationship("CardProgress", cascade="all, delete-orphan")
 
 
 class CardProgress(db.Model):

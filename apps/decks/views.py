@@ -1,8 +1,130 @@
-from flask import Blueprint, render_template
+from flask import Blueprint, abort, flash, redirect, render_template, url_for
+from flask_login import current_user, login_required
+
+from core.extensions import db
+
+from .forms import CardForm, DeckForm
+from .models import Card, Deck
 
 bp = Blueprint("decks", __name__, url_prefix="/decks", template_folder="templates")
 
 
+def _get_deck(deck_id):
+    """Load a deck only if the current user owns it; otherwise 404."""
+    deck = db.session.execute(
+        db.select(Deck).filter_by(id=deck_id, owner_id=current_user.id)
+    ).scalar_one_or_none()
+    if deck is None:
+        abort(404)
+    return deck
+
+
+def _get_card(deck_id, card_id):
+    deck = _get_deck(deck_id)
+    card = db.session.execute(
+        db.select(Card).filter_by(id=card_id, deck_id=deck.id)
+    ).scalar_one_or_none()
+    if card is None:
+        abort(404)
+    return deck, card
+
+
 @bp.get("/")
+@login_required
 def index():
-    return render_template("decks/index.html")
+    decks = (
+        db.session.execute(
+            db.select(Deck).filter_by(owner_id=current_user.id).order_by(Deck.title)
+        )
+        .scalars()
+        .all()
+    )
+    return render_template("decks/index.html", decks=decks)
+
+
+@bp.route("/new", methods=["GET", "POST"])
+@login_required
+def new():
+    form = DeckForm()
+    if form.validate_on_submit():
+        deck = Deck(owner_id=current_user.id)
+        form.populate_obj(deck)
+        db.session.add(deck)
+        db.session.commit()
+        flash("Deck created.", "success")
+        return redirect(url_for("decks.detail", deck_id=deck.id))
+    return render_template("decks/form.html", form=form, heading="New deck")
+
+
+@bp.get("/<int:deck_id>")
+@login_required
+def detail(deck_id):
+    return render_template("decks/detail.html", deck=_get_deck(deck_id))
+
+
+@bp.route("/<int:deck_id>/edit", methods=["GET", "POST"])
+@login_required
+def edit(deck_id):
+    deck = _get_deck(deck_id)
+    form = DeckForm(obj=deck)
+    if form.validate_on_submit():
+        form.populate_obj(deck)
+        db.session.commit()
+        flash("Deck updated.", "success")
+        return redirect(url_for("decks.detail", deck_id=deck.id))
+    return render_template("decks/form.html", form=form, heading="Edit deck")
+
+
+@bp.post("/<int:deck_id>/delete")
+@login_required
+def delete(deck_id):
+    deck = _get_deck(deck_id)
+    db.session.delete(deck)
+    db.session.commit()
+    flash("Deck deleted.", "success")
+    return redirect(url_for("decks.index"))
+
+
+@bp.route("/<int:deck_id>/cards/new", methods=["GET", "POST"])
+@login_required
+def card_new(deck_id):
+    deck = _get_deck(deck_id)
+    form = CardForm()
+    if form.validate_on_submit():
+        last = db.session.scalar(
+            db.select(db.func.max(Card.position)).where(Card.deck_id == deck.id)
+        )
+        card = Card(deck_id=deck.id, position=(last or 0) + 1)
+        form.populate_obj(card)
+        db.session.add(card)
+        db.session.commit()
+        flash("Card added.", "success")
+        return redirect(url_for("decks.detail", deck_id=deck.id))
+    return render_template(
+        "decks/card_form.html", form=form, deck=deck, heading="Add card"
+    )
+
+
+@bp.route("/<int:deck_id>/cards/<int:card_id>/edit", methods=["GET", "POST"])
+@login_required
+def card_edit(deck_id, card_id):
+    deck, card = _get_card(deck_id, card_id)
+    form = CardForm(obj=card)
+    if form.validate_on_submit():
+        form.populate_obj(card)
+        db.session.commit()
+        flash("Card updated.", "success")
+        return redirect(url_for("decks.detail", deck_id=deck.id))
+    return render_template(
+        "decks/card_form.html", form=form, deck=deck, heading="Edit card"
+    )
+
+
+@bp.post("/<int:deck_id>/cards/<int:card_id>/delete")
+@login_required
+def card_delete(deck_id, card_id):
+    deck, card = _get_card(deck_id, card_id)
+    db.session.delete(card)
+    db.session.commit()
+    flash("Card deleted.", "success")
+    return redirect(url_for("decks.detail", deck_id=deck.id))

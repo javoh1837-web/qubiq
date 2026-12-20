@@ -7,10 +7,14 @@ from core import create_app, extensions
 def app():
     app = create_app("testing")
     db = getattr(extensions, "db", None)
+
     with app.app_context():
         if db is not None:
             db.create_all()
-        yield app
+
+    yield app  # no app context held open during the test
+
+    with app.app_context():
         if db is not None:
             db.session.remove()
             db.drop_all()
